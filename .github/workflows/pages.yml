@@ -1,6 +1,8 @@
 # Публикует папку app/ на GitHub Pages при каждом пуше в main.
 # Сборки нет: app/ — готовый статический сайт.
 # В репозитории Settings → Pages → Source: GitHub Actions (уже включено).
+# Два задания: если упадёт публикация (у Pages бывают временные сбои), «Re-run failed jobs»
+# перезапустит только deploy и возьмёт уже загруженный артефакт.
 name: Deploy to GitHub Pages
 
 on:
@@ -13,21 +15,27 @@ permissions:
   pages: write
   id-token: write
 
+# Одна публикация за раз; начатую не прерываем, промежуточные в очереди пропускаются.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  upload:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: app
+
+  deploy:
+    needs: upload
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
