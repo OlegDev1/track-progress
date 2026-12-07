@@ -1,0 +1,10 @@
+# зависимости и кэши инструментов
+node_modules/
+tools/.cache/
+tools/palette/.palette.bundle.mjs
+__pycache__/
+
+# скриншоты e2e-теста
+tools/.shots/
+
+.DS_Store

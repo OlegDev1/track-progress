@@ -1,0 +1,13 @@
+{
+  "name": "mysli-palette",
+  "private": true,
+  "description": "Генерация цветовых токенов Material 3 для app/index.html",
+  "type": "module",
+  "scripts": {
+    "palette": "esbuild palette.mjs --bundle --platform=node --format=esm --outfile=.palette.bundle.mjs --log-level=warning && node .palette.bundle.mjs"
+  },
+  "devDependencies": {
+    "@material/material-color-utilities": "0.4.0",
+    "esbuild": "^0.28.2"
+  }
+}
