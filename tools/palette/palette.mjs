@@ -1,10 +1,10 @@
-// Генерирует CSS-токены цвета для app/index.html (блок :root).
-// 1) Схема Material 3 (вариант TonalSpot — как у Pixel) из одного исходного цвета SEED.
-// 2) Шкала настроения 1–5 (--r1…--r5): точка на графике, «on»-цвет, контейнер, текст на контейнере, иконка.
+// Generates the color tokens for app/index.html (the :root block).
+// 1) Material 3 scheme (TonalSpot variant, as on Pixel) from one seed color.
+// 2) Mood scale 1–5 (--r1…--r5): chart dot, "on" color, container, text on container, face icon.
 //
-// Запуск:  cd tools/palette && npm install && npm run palette            (исходный цвет по умолчанию)
-//          npm run palette -- '#6750A4'                                  (другой исходный цвет)
-// Вывод вставить в :root в app/index.html вместо соответствующих строк.
+// Run:  cd tools/palette && npm install && npm run palette            (default seed)
+//       npm run palette -- '#6750A4'                                  (another seed)
+// Paste the output into :root in app/index.html in place of the matching lines.
 import { argbFromHex, hexFromArgb, Hct, SchemeTonalSpot, MaterialDynamicColors as M, TonalPalette } from '@material/material-color-utilities';
 
 const SEED = process.argv[2] || '#4F63AE';
@@ -13,7 +13,7 @@ const L = new SchemeTonalSpot(seed, false, 0), D = new SchemeTonalSpot(seed, tru
 const hex = a => hexFromArgb(a);
 const ld = (a, b) => (a === b ? a : `light-dark(${a},${b})`);
 
-// имя CSS-переменной → роль Material
+// CSS variable name → Material role
 const ROLES = {
   'md-primary': 'primary', 'md-on-primary': 'onPrimary',
   'md-primary-container': 'primaryContainer', 'md-on-primary-container': 'onPrimaryContainer',
@@ -29,9 +29,9 @@ const ROLES = {
 const out = ['/* Material 3, TonalSpot, seed ' + SEED + ' */'];
 for (const [name, role] of Object.entries(ROLES)) out.push(`--${name}:${ld(hex(M[role].getArgb(L)), hex(M[role].getArgb(D)))};`);
 
-// Шкала настроения. Базовые цвета подобраны вручную (холодный синий → нейтральный → тёплый янтарь)
-// и НЕ гармонизируются с seed: гармонизация делала 1 и 2 почти одинаковыми.
-// Для каждого: [hex точки на светлой теме, переопределение контейнера или null, цвет иконки на светлой теме (hue, chroma, tone)]
+// Mood scale. Base colors are hand-picked (cold blue → neutral → warm amber) and NOT harmonized with the
+// seed: harmonizing made 1 and 2 nearly identical.
+// Each: [light-theme dot hex, container override (HCT) or null, light-theme face icon color (hue, chroma, tone)]
 const MOOD = [
   ['#4F63AE', { light: [275, 44, 85], dark: [275, 40, 32] }, [275, 45, 42]],
   ['#8392C6', { light: [273, 18, 92], dark: [273, 16, 28] }, [273, 36, 52]],
@@ -40,7 +40,7 @@ const MOOD = [
   ['#EC8D4E', null, [50, 50, 54]],
 ];
 const tone = (h, c, t) => hex(TonalPalette.fromHueAndChroma(h, c).tone(t));
-out.push('/* шкала настроения 1–5 */');
+out.push('/* mood scale 1–5 */');
 MOOD.forEach(([base, contOverride, iconSpec], i) => {
   const n = i + 1, c = Hct.fromInt(argbFromHex(base)), T = Math.round(c.tone);
   const pal = TonalPalette.fromHueAndChroma(c.hue, Math.max(c.chroma, 6));

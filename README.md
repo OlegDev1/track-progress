@@ -1,199 +1,206 @@
-# Мысли — голосовой дневник состояния
+# Mysli (Мысли) — voice mood diary
 
-Личное PWA для Android (основное устройство — Pixel 9 Pro XL, Chrome). Нажимаешь на микрофон, говоришь, как ты.
-Запись расшифровывается в текст через ElevenLabs Scribe v3, сохраняется с датой и временем, после неё ставится
-оценка состояния от 1 до 5. На главном экране — график за недели: по нему видно, как меняется самочувствие.
+A personal PWA for Android (target device: Pixel 9 Pro XL, Android 17, Chrome). Tap the mic and talk about how you are.
+While you speak, Scribe v3 Live shows the words; after you stop, Scribe v3 transcribes the recording again for the final,
+more accurate text. Each note keeps its date and time and gets a 1–5 mood rating. The home screen charts the mood over weeks.
 
-**Сайт:** https://olegdev1.github.io/track-progress/
+**Live site:** https://olegdev1.github.io/track-progress/
 
-- Всё хранится только на телефоне (IndexedDB). Наружу уходит только аудио — в `api.elevenlabs.io` для расшифровки.
-- Работает без сборки и без зависимостей: всё приложение — один файл `app/index.html`.
-- Интерфейс — Material 3 Expressive (как Android 16 на Pixel), светлая и тёмная тема по системе.
+- Everything is stored on the phone only (IndexedDB). The only thing that leaves it is audio sent to `api.elevenlabs.io`.
+- No build step, no dependencies: the whole app is `app/index.html`.
+- UI: Material 3 Expressive (Pixel look), light and dark theme follow the system.
+- **Language rule: the UI is Russian; everything else (code, comments, docs, commits) is English.**
 
 ---
 
-## Быстрый старт
+## Quick start
 
 ```bash
 python3 -m http.server 8000 --directory app
-# открыть http://localhost:8000 — на localhost микрофон работает без HTTPS
+# open http://localhost:8000 — the mic works on localhost without HTTPS
 ```
 
-Ключ ElevenLabs вводится в самом приложении (значок настроек справа вверху). Без ключа записи сохраняются
-и расшифруются, когда ключ появится.
+The ElevenLabs API key is entered in the app (settings icon, top right). Without a key, notes are still saved and get
+transcribed once a key is added.
 
-Проверка перед коммитом:
+Smoke test (main flows only, see "Testing"):
 
 ```bash
-pip install playwright && python3 -m playwright install chromium   # один раз
-python3 tools/e2e_test.py                                          # экран 414×921
-python3 tools/e2e_test.py --width 448 --height 997                 # второй вариант экрана Pixel 9 Pro XL
+pip install playwright && python3 -m playwright install chromium   # once
+python3 tools/e2e_test.py                                          # 414×921
+python3 tools/e2e_test.py --width 448 --height 997                 # other Pixel 9 Pro XL display size
 ```
-
-Тест проходит все основные сценарии с фейковым микрофоном и подменённым ElevenLabs (в сеть не ходит)
-и кладёт скриншоты в `tools/.shots/` — их стоит посмотреть глазами после правок интерфейса.
 
 ---
 
-## Структура репозитория
+## Repository layout
 
 ```
 track-progress/
-├── app/                        ← ровно то, что публикуется на GitHub Pages
-│   ├── index.html              ← ВСЁ приложение: CSS, разметка, спрайт иконок, JS
-│   ├── sw.js                   ← service worker: офлайн-кэш оболочки (сначала сеть, потом кэш)
-│   ├── manifest.webmanifest    ← PWA-манифест (название, цвета, иконки)
-│   ├── icon-192.png            ← иконка (скруглённый квадрат)
-│   ├── icon-512.png            ← иконка (скруглённый квадрат)
-│   └── icon-maskable-512.png   ← иконка для адаптивных значков Android
-├── tools/                      ← инструменты разработчика, на сайт не попадают
-│   ├── e2e_test.py             ← смоук-тест в Chromium (Playwright), скриншоты в tools/.shots/
-│   ├── build_sprite.py         ← добавляет/убирает иконки Material Symbols в спрайте index.html
-│   ├── make_icons.py           ← рисует иконки приложения (Pillow)
-│   └── palette/                ← генерация цветовых токенов Material 3 (Node)
+├── app/                        ← exactly what GitHub Pages serves
+│   ├── index.html              ← the whole app: CSS, markup, icon sprite, JS
+│   ├── sw.js                   ← service worker: offline app shell (network first, cache fallback)
+│   ├── manifest.webmanifest    ← PWA manifest
+│   ├── icon-192.png            ← app icon (rounded square)
+│   ├── icon-512.png            ← app icon (rounded square)
+│   └── icon-maskable-512.png   ← adaptive icon for Android
+├── tools/                      ← developer tools, not deployed
+│   ├── e2e_test.py             ← smoke test in Chromium (Playwright), screenshots to tools/.shots/
+│   ├── build_sprite.py         ← add/remove Material Symbols in the sprite inside index.html
+│   ├── make_icons.py           ← draws the app icons (Pillow)
+│   └── palette/                ← Material 3 color token generator (Node)
 │       ├── palette.mjs
 │       └── package.json
-├── .github/workflows/pages.yml ← деплой app/ на GitHub Pages при пуше в main
-├── README.md                   ← этот файл: как всё устроено
-├── HANDOFF.md                  ← текущее состояние, принятые решения, известные недочёты
-├── AGENTS.md / CLAUDE.md       ← короткие правила для ИИ-агентов (ссылаются сюда)
+├── .github/workflows/pages.yml ← deploys app/ to GitHub Pages on push to main
+├── README.md                   ← this file: how it works
+├── HANDOFF.md                  ← current state, decisions, known issues, next steps
+├── AGENTS.md / CLAUDE.md       ← short rules for AI agents
 └── .gitignore
 ```
 
+`app/index.html` is deliberately one file for now. Splitting it (e.g. `app.css`, `app.js`) is fine later if it helps —
+remember to add new files to `FILES` in `sw.js`.
+
 ---
 
-## Как устроен `app/index.html`
+## How `app/index.html` is organized
 
-Один файл, сверху вниз:
+Top to bottom:
 
-| Часть | Что внутри |
+| Part | Contents |
 |---|---|
-| `<style>` → `:root` | Цветовые токены (см. «Дизайн-система»), базовые стили, кнопки (`.btn`, `.ib`) |
-| `/* верхняя панель */` | Заголовок «Мысли», поиск, дата и плашка «День N, неделя M» |
-| `/* карточка состояния */` | Сводка за 7 дней, SVG-график, переключатель периода (`.seg`) |
-| `/* лента */` | Заголовки дней и сгруппированные записи (`.day` → `.note`), действия, индикатор расшифровки (`.wavy`), пустое состояние |
-| `/* нижняя панель */` | Плавающая панель (`.toolbar`) + FAB, режим записи, панель оценки (`.p-rate`), снэкбар |
-| `/* настройки */` | Нижний лист (`<dialog>`), списки `.li`, поля `.tf`, переключатели `.switch` |
-| `<!-- icons:start … icons:end -->` | SVG-спрайт Material Symbols. **Руками не править** — `tools/build_sprite.py` |
-| Разметка | `header.appbar`, `#keyCard`, `#trend`, `main#list`, `#dock`, `#snack`, `dialog#setDlg` |
-| `<script>` | Логика, разделы помечены `/* ---------- название ---------- */` (ниже) |
+| `<style>` → `:root` | Color tokens (see "Design system"), base styles, buttons (`.btn`, `.ib`) |
+| `/* top app bar */` | Title, search, date and the "День N, неделя M" chip |
+| `/* mood summary card + chart */` | 7-day average, SVG chart, range segmented button (`.seg`) |
+| `/* notes feed */` | Day headers and grouped notes (`.day` → `.note`), actions, wavy progress (`.wavy`), empty state |
+| `/* bottom dock … */` | Live transcript card (`.live`), floating toolbar (`.toolbar`) + FAB, rating panel (`.p-rate`), snackbar |
+| `/* settings bottom sheet */` | `<dialog>`, list items `.li`, fields `.tf`, switches `.switch`, word pool chips `.term` |
+| `<!-- icons:start … icons:end -->` | Material Symbols SVG sprite. **Do not edit by hand** — use `tools/build_sprite.py` |
+| Markup | `header.appbar`, `#keyCard`, `#trend`, `main#list`, `#dock`, `#snack`, `dialog#setDlg` |
+| `<script>` | Logic in sections marked `/* ---------- name ---------- */` (below), all inside one `{ … }` block |
 
-Разделы скрипта (весь код внутри блока `{ … }`, глобальных переменных нет):
-
-| Раздел | За что отвечает |
+| Script section | Responsibility |
 |---|---|
-| `настройки (localStorage)` | Объект `settings` и `saveSettings()`; ключи с префиксом `mysli_` |
-| `IndexedDB` | `dbAll / dbPut / dbDel / dbClear`, массив `notes` в памяти, `save(n)` = запись в БД + перерисовка |
-| `мелочи` | Форматирование дат и чисел (ru-RU), `dayNum()` (номер дня от даты старта), `highlight()` для поиска, `WAVY` |
-| `снэкбар` | `snack(text, кнопка, действие, мс)` — сообщения и «Вернуть» |
-| `нижняя панель` | Режимы панели `setMode('compose' / 'rec' / 'rate')`, текстовая заметка `sendText()`, `afterNew()` |
-| `запись` | `MediaRecorder` + `AnalyserNode` → волна на `<canvas id="wave">`; `startRec / stopRec / onRecStop / keep` |
-| `расшифровка` | `transcribe(n)` — POST в ElevenLabs, статусы записи, `retryPending()` при старте и при появлении сети |
-| `оценка` | `openRate(id, fresh)`, `setRating(r)` — панель «Как вы сейчас?» |
-| `график` | `renderTrend()` — сводка + SVG: точки по дням, сглаженная линия скользящего среднего за 7 дней |
-| `лента` | `noteHTML()`, `renderList()`, плеер, обработчик кликов по `data-act` |
-| `поиск`, `настройки`, `данные` | Поиск по тексту; лист настроек; выгрузка .txt, копирование, резервная копия JSON, восстановление, удаление всего |
-| `PWA`, `старт` | Установка, регистрация `sw.js` (только по HTTPS), загрузка записей и первый `render()` |
+| `settings (localStorage)` | `settings` object + `saveSettings()`; keys are prefixed `mysli_` |
+| `IndexedDB` | `dbAll / dbPut / dbDel / dbClear`, in-memory `notes`, `save(n)` = DB write + re-render |
+| `helpers` | ru-RU date/number formatting, `dayNum()` (day N from the start date), `highlight()`, `WAVY` |
+| `snackbar` | `snack(text, action, fn, ms)` — messages and "Вернуть" (undo) |
+| `bottom dock` | Dock modes `setMode('compose' / 'rec' / 'rate')`, text notes `sendText()`, `afterNew()` |
+| `recording` | `MediaRecorder` + `AnalyserNode` → wave on `<canvas id="wave">`; AudioWorklet PCM tap for Live; `startRec / stopRec / onRecStop / keep` |
+| `live transcript` | `Live` class: single-use token → WebSocket → 16 kHz PCM chunks → partial/committed text in `#live` |
+| `batch transcription` | `transcribe(n)` — POST to Scribe v3, note statuses, `park()`, `retryPending()`; word pool → `termList()` |
+| `rating` | `openRate(id, fresh)`, `setRating(r)` — the "Как вы сейчас?" panel |
+| `chart` | `renderTrend()` — summary + SVG: daily dots and a smoothed 7-day moving average |
+| `notes feed` | `noteHTML()`, `renderList()`, audio player, click handler on `data-act` |
+| `search`, `settings sheet`, `data` | Search; settings incl. word pool chips; .txt export, copy, JSON backup/restore, wipe |
+| `PWA`, `start` | Install prompt, `sw.js` registration (HTTPS only), initial load and `render()` |
 
-### Перерисовка
+### Rendering
 
-Состояние — массив `notes` и несколько переменных (`openId`, `editing`, `playingId`, `mode`, `rateId`).
-Любое изменение → `save(n)` или `renderSoon()` → в следующем кадре `render()` → `renderTrend()` + `renderList()`
-(HTML собирается строками, всё пользовательское проходит через `esc()`). Клики по записям ловит один обработчик
-на `#list` по атрибуту `data-act` (`rate`, `play`, `retry`, `edit`, `edit-save`, `edit-cancel`, `copy`, `del`).
-Аудиоплеер — один `<audio>`, который после каждой перерисовки переставляется в `.slot` открытой записи.
+State is the `notes` array plus a few variables (`openId`, `editing`, `playingId`, `mode`, `rateId`). Any change →
+`save(n)` or `renderSoon()` → next frame `render()` → `renderTrend()` + `renderList()`. HTML is built from strings;
+anything user-provided goes through `esc()`. One click handler on `#list` dispatches on `data-act`
+(`rate`, `play`, `retry`, `edit`, `edit-save`, `edit-cancel`, `copy`, `del`). The audio player is a single `<audio>`
+re-attached into the open note's `.slot` after each render.
 
-### Данные
+### Data
 
-IndexedDB `mysli`, версия 1, хранилище `notes`, ключ `id`. Одна запись:
+IndexedDB `mysli`, version 1, object store `notes`, key `id`. A note:
 
 ```js
 {
   id: 'uuid',
-  createdAt: 1765000000000,   // мс, время начала записи
-  duration: 83,               // секунды, 0 у текстовых заметок
-  rating: 4,                  // 1–5 или null
-  text: '…',                  // расшифровка или текст заметки
+  createdAt: 1765000000000,   // ms, recording start
+  duration: 83,               // seconds, 0 for text notes
+  rating: 4,                  // 1–5 or null
+  text: '…',                  // transcript or typed text
   status: 'done',             // 'pending' → 'working' → 'done' | 'error'
-  error: '',                  // причина для pending/error, показывается пользователю
-  audio: Blob | null,         // хранится до успешной расшифровки (или всегда, если включено «Хранить аудио»)
+  error: '',                  // reason shown to the user
+  draft: true,                // optional: text is the Live draft, Scribe v3 has not replaced it yet
+  audio: Blob | null,         // kept until the final transcript (or always if "Хранить аудио" is on)
   mime: 'audio/webm;codecs=opus',
-  lang: 'rus'                 // язык от ElevenLabs, необязательное поле
+  lang: 'rus'                 // optional, from ElevenLabs
 }
 ```
 
-localStorage: `mysli_settings` — `{ key, lang, terms, clean, keepAudio, start, range }`;
-`mysli_draft` — недописанная текстовая заметка.
+localStorage: `mysli_settings` = `{ key, lang, terms, clean, keepAudio, start, range, live }` (`terms` is the word pool as a
+comma-separated string); `mysli_draft` = unfinished typed note.
 
-**Формат данных менять только с миграцией:** у пользователя на телефоне уже лежат записи.
-Резервная копия (JSON) — `{ app: 'mysli', version: 1, exportedAt, notes: [...] }` без аудио.
+**Do not change the stored format without a migration** — the user's phone has real data. JSON backup:
+`{ app: 'mysli', version: 1, exportedAt, notes: [...] }` without audio and without `draft`.
 
-### Жизненный цикл записи голосом
+### Voice note lifecycle
 
-1. FAB → `startRec()`: микрофон, `MediaRecorder` (webm/opus, иначе mp4), волна, таймер, wake lock, панель в режиме `rec`.
-2. ✓ → `stopRec(false)` → `onRecStop()` → `keep()`: запись `pending` с аудио, сохраняется, открывается оценка, запускается `transcribe()`.
-   ✕ → `stopRec(true)`: запись не сохраняется, но 6 секунд её можно вернуть из снэкбара.
-3. `transcribe()`: без ключа или без сети — остаётся `pending` с причиной; иначе `working` → `done` (аудио удаляется,
-   если не включено «Хранить аудио») или `error` с понятным текстом. Незавершённые повторяются при старте и по событию `online`.
+1. FAB → `startRec()`: mic, `MediaRecorder` (webm/opus, else mp4), wave, timer, wake lock, dock in `rec` mode.
+   If "Текст во время записи" is on and there is a key and network, `setupAudio()` also starts `Live`.
+2. ✓ → `onRecStop()` → `keep()`: the note is saved immediately (`pending`, with audio), the rating panel opens.
+   With Live: the note shows the live text as a draft (`working`, "Уточняю текст"), `Live.finish()` sends the final commit.
+   ✕ → the recording is discarded, with 6 s to undo from the snackbar.
+3. `transcribe()` → Scribe v3. Success: final text replaces the draft, `draft` removed, audio dropped unless kept.
+   Failure: with a draft → note stays `done` with the draft text and the reason ("Текст не уточнён: …", action
+   "Уточнить текст"); without → `pending`/`error`. Unfinished notes and drafts retry on start and on `online`.
 
-Запрос к ElevenLabs (`POST https://api.elevenlabs.io/v1/speech-to-text`, заголовок `xi-api-key`, multipart):
-`model_id=scribe_v3`, `language_code` (если не «авто»), `tag_audio_events=false`, `timestamps_granularity=none`,
-`numbers_format=digits`, `no_verbatim=true` (настройка «Убирать «э-э»»), `keyterms` (слова-подсказки, по одному полю на слово).
+ElevenLabs requests:
 
-### График
+- Batch: `POST https://api.elevenlabs.io/v1/speech-to-text`, header `xi-api-key`, multipart: `model_id=scribe_v3`,
+  `language_code` (unless auto), `tag_audio_events=false`, `timestamps_granularity=none`, `numbers_format=digits`,
+  `no_verbatim=true` (setting "Убирать «э-э»"), `keyterms` (word pool, one field per term, ≤1000).
+- Live: `POST /v1/single-use-token/realtime_scribe` (with the key) → `wss://api.elevenlabs.io/v1/speech-to-text/realtime`
+  with `model_id=scribe_v3_live`, `token`, `audio_format=pcm_16000`, `commit_strategy=vad`, `language_code`,
+  `no_verbatim`, `keyterms` (first 50 of the pool). Messages: `input_audio_chunk` out; `partial_transcript`,
+  `committed_transcript`, errors in.
+- Cost: both models are billed per audio hour; with Live on, each note is transcribed twice. A non-empty word pool
+  adds a keyterm surcharge.
 
-Дни периода (4 недели / 3 месяца / всё время, минимум 28 дней) → среднее за день (точки цветом шкалы) →
-скользящее среднее за 7 дней (линия, Catmull-Rom → кривые Безье, разрывы при 7 пустых днях подряд).
-Окно считается и по дням до начала периода, поэтому линия не обрывается слева. Если задана дата старта —
-пунктир «день 1». Нажатие на день прокручивает ленту к нему.
+### Chart
 
----
-
-## Дизайн-система
-
-- **Цвета.** Схема Material 3 TonalSpot из исходного цвета `#4F63AE`, сгенерирована `tools/palette` (официальная
-  библиотека Google `material-color-utilities`). Токены в `:root`: `--md-*` — роли Material (`--md-sc-*` — surface container),
-  `--page` / `--item` / `--bar` — фон страницы, карточек и плавающих панелей. Светлая и тёмная тема через `light-dark()`.
-- **Шкала настроения 1–5** — свои цвета, от холодного синего к тёплому янтарю: `--rN` (точка, сплошная заливка),
-  `--on-rN`, `--rNc` / `--on-rNc` (контейнер), `--rNi` (цвет «рожицы» на контейнере). Иконки — `sentiment_*` (массив `FACE`).
-- **Иконки** — Material Symbols Rounded, вес 400, из спрайта: `<svg class="ic"><use href="#i-имя"/></svg>`, в JS `ic('имя')`.
-  Новая иконка: `python3 tools/build_sprite.py --add имя` (скрипт предупредит, если в коде есть иконка без символа).
-- **Шрифт** — системный Roboto (у Google Sans Flex нет кириллицы). Своих шрифтов и CDN нет: приложение работает офлайн.
-- **Формы.** Карточки и группы — 24–28 px, внутренние углы в группах 4 px (как списки Android 16), FAB 20 px
-  (при записи — круг), кнопки — пилюли. Плавные переходы на `--ease` / `--spring`.
-- **Компоненты (классы):** `.btn` (`.filled` / `.tonal` / `.text` / `.danger`), `.ib` (иконка-кнопка 48 px), `.ibt`
-  (маленькая тональная иконка-кнопка), `.fab`, `.toolbar`, `.chip`, `.course`, `.seg` (сегментированная кнопка),
-  `.li` / `.grp` (списки настроек), `.tf` (поле), `.switch`, `.snack`, `.wavy` (волнистый индикатор), `.av` (кружок-оценка).
-- У каждой кнопки есть слой состояния (`button::after`) — затемнение при наведении и нажатии, как в Material.
-
-Сменить исходный цвет: `cd tools/palette && npm install && npm run palette -- '#ЦВЕТ'` и заменить строки в `:root`.
-Иконку приложения: правка и запуск `tools/make_icons.py`.
+Days of the range (4 weeks / 3 months / all time, min 28 days) → daily average (dots in mood colors) → 7-day moving
+average (line, Catmull-Rom → Bézier, gaps after 7 empty days). The window also uses days before the range, so the line
+does not start empty. With a start date set, a dashed "день 1" marker. Tapping a day scrolls the feed to it.
 
 ---
 
-## PWA и офлайн
+## Design system
 
-`sw.js` кэширует оболочку (список `FILES`) и отвечает **сначала из сети**, без сети — из кэша; запросы к чужим
-доменам (ElevenLabs) не трогает. **Добавили файл в `app/` — допишите его в `FILES` и поднимите `CACHE`**
-(`mysli-v3` → `mysli-v4`), иначе старый кэш останется. Регистрация service worker — только по HTTPS.
+- **Colors.** Material 3 TonalSpot scheme from seed `#4F63AE`, generated by `tools/palette` (Google's
+  `material-color-utilities`). Tokens in `:root`: `--md-*` = Material roles (`--md-sc-*` = surface containers);
+  `--page` / `--item` / `--bar` = page, card and floating-panel backgrounds. Light/dark via `light-dark()`.
+- **Mood scale 1–5** — own colors, cold blue → warm amber: `--rN` (dot, solid fill), `--on-rN`, `--rNc` / `--on-rNc`
+  (container), `--rNi` (face icon on a container). Face icons `sentiment_*` (array `FACE`).
+- **Icons** — Material Symbols Rounded 400 from the sprite: `<svg class="ic"><use href="#i-name"/></svg>`, in JS `ic('name')`.
+  New icon: `python3 tools/build_sprite.py --add name` (it warns about icons used in code but missing from the sprite).
+- **Font** — system Roboto (Google Sans Flex has no Cyrillic). No web fonts, no CDNs: the app works offline.
+- **Shapes** — cards/groups 24–28 px, inner corners in groups 4 px (Android 16+ lists), FAB 20 px (circle while
+  recording), pill buttons; easing `--ease` / `--spring`.
+- **Components:** `.btn` (`.filled` / `.tonal` / `.text` / `.danger`), `.ib` (48 px icon button), `.ibt` (small tonal icon
+  button), `.fab`, `.toolbar`, `.live`, `.chip`, `.course`, `.seg`, `.li` / `.grp`, `.tf`, `.switch`, `.term`, `.snack`, `.wavy`, `.av`.
+- Every button has a state layer (`button::after`) for hover/press, like Material.
+
+New seed color: `cd tools/palette && npm install && npm run palette -- '#COLOR'`, replace the lines in `:root`.
+App icon: edit and run `tools/make_icons.py`.
 
 ---
 
-## Деплой
+## PWA and offline
 
-`.github/workflows/pages.yml` публикует папку `app/` на GitHub Pages при каждом пуше в `main`
-(и вручную: Actions → Deploy to GitHub Pages → Run workflow). Сборки нет.
-В настройках репозитория источник Pages — **GitHub Actions** (уже включено; если деплой падает на шаге Pages — проверить Settings → Pages).
-
-Обновление на телефоне: открыть приложение — новая версия подтянется по сети; иногда нужно закрыть и открыть ещё раз.
+`sw.js` caches the app shell (`FILES`) and answers network-first, cache when offline; other origins (ElevenLabs) are not
+touched. **Added a file to `app/`? Add it to `FILES` and bump `CACHE`** (`mysli-v4` → `mysli-v5`). The service worker is
+registered only over HTTPS.
 
 ---
 
-## Соглашения
+## Deploy
 
-- Без сборщиков, фреймворков и внешних зависимостей в `app/`; всё в `index.html`. Инструменты — только в `tools/`.
-- Тексты интерфейса — на русском, коротко и по делу; ошибки объясняют, что сделать.
-- В интерфейсе и репозитории не должно быть медицинских подробностей: человек говорит о них голосом, приложение
-  хранит только его текст. Репозиторий публичный.
-- Не ломать формат данных в IndexedDB и резервной копии.
-- После правок: `python3 tools/e2e_test.py` на обоих размерах экрана и взгляд на скриншоты в `tools/.shots/`.
+`.github/workflows/pages.yml` publishes `app/` to GitHub Pages on every push to `main` (or manually: Actions → Deploy to
+GitHub Pages → Run workflow). Two jobs (upload, deploy) so a transient Pages failure can be fixed with
+"Re-run failed jobs". Pages source is already set to GitHub Actions.
+
+On the phone, the new version arrives on the next app launch (sometimes close and reopen once more).
+
+---
+
+## Testing
+
+The user tests on the phone himself. `tools/e2e_test.py` is a smoke test of the main flows only (record with live text →
+rating → final text, API error + retry, text note, undo for cancel/delete, search, chart range, export). Do not add tests
+for every small change; extend it only when a main flow changes. ElevenLabs is mocked — real API calls are not tested.

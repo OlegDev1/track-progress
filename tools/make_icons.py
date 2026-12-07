@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Рисует иконки приложения: пять вертикальных линий-волн в цветах шкалы настроения
-(1 — синий … 5 — оранжевый) на тёмном фоне.
+"""Draw the app icons: five vertical "voice" bars in the mood-scale colors (1 blue … 5 orange) on a dark tile.
 
     pip install pillow
     python3 tools/make_icons.py
 
-Пишет в app/: icon-192.png, icon-512.png (скруглённый квадрат, purpose "any")
-и icon-maskable-512.png (фон до краёв, рисунок в безопасной зоне 80%, purpose "maskable").
+Writes to app/: icon-192.png, icon-512.png (rounded square, purpose "any")
+and icon-maskable-512.png (full-bleed background, artwork inside the 80% safe zone, purpose "maskable").
 """
 from pathlib import Path
 
@@ -19,7 +18,7 @@ HEIGHTS = [0.34, 0.58, 0.86, 0.6, 0.38]
 
 
 def draw(size: int, safe: float, rounded: bool) -> Image.Image:
-    s = size * 4  # рисуем крупно и уменьшаем — так края гладкие
+    s = size * 4  # draw large and downscale for smooth edges
     im = Image.new('RGBA', (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     if rounded:
@@ -42,4 +41,4 @@ if __name__ == '__main__':
     draw(192, 0.56, True).save(OUT / 'icon-192.png')
     draw(512, 0.56, True).save(OUT / 'icon-512.png')
     draw(512, 0.46, False).save(OUT / 'icon-maskable-512.png')
-    print('Иконки записаны в', OUT)
+    print('Icons written to', OUT)

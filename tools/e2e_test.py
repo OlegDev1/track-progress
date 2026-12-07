@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Смоук-тест приложения в настоящем Chromium/Chrome через Playwright.
+"""Smoke test of the app in a real Chromium/Chrome via Playwright. Covers the main flows only.
 
-Что делает:
-  * поднимает локальный http-сервер для папки app/ (на localhost микрофон разрешён без HTTPS);
-  * включает фейковый микрофон Chrome (гудок вместо голоса);
-  * подменяет ElevenLabs: запросы к api.elevenlabs.io не уходят в сеть, ответы отдаёт тест;
-  * проходит основные сценарии в светлой и тёмной теме и сохраняет скриншоты в tools/.shots/;
-  * падает (код выхода 1), если сценарий сломан или в консоли страницы были ошибки.
+What it does:
+  * serves app/ on localhost (the microphone works there without HTTPS);
+  * uses Chrome's fake microphone (a beep instead of a voice);
+  * mocks ElevenLabs: the batch HTTP endpoint, the single-use token and the realtime WebSocket
+    (nothing goes to the network; the test answers itself);
+  * walks the main flows in light and dark theme, saves screenshots to tools/.shots/;
+  * exits with 1 if a check fails or the page logged console errors.
 
-Установка:  pip install playwright && python3 -m playwright install chromium
-Запуск:     python3 tools/e2e_test.py                  # экран Pixel 9 Pro XL, 414×921
-            python3 tools/e2e_test.py --width 448 --height 997
-            python3 tools/e2e_test.py --chrome /usr/bin/google-chrome   # свой Chrome вместо Chromium
+Setup:  pip install playwright && python3 -m playwright install chromium
+Run:    python3 tools/e2e_test.py                      # Pixel 9 Pro XL, 414×921
+        python3 tools/e2e_test.py --width 448 --height 997
+        python3 tools/e2e_test.py --chrome /usr/bin/google-chrome   # your Chrome instead of Chromium
 """
 import argparse
 import functools
@@ -29,6 +30,9 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / 'app'
 SHOTS = ROOT / 'tools' / '.shots'
 STT = 'https://api.elevenlabs.io/v1/speech-to-text'
+TOKEN = 'https://api.elevenlabs.io/v1/single-use-token/realtime_scribe'
+LIVE_WS = 'wss://api.elevenlabs.io/**'
+LIVE_WORDS = 'сегодня день получше утром было тяжело'.split()
 CORS = {'access-control-allow-origin': '*'}
 TRANSCRIPT = 'Сегодня день получше. Утром было тяжело встать, но потом разошёлся.'
 
@@ -51,7 +55,7 @@ def serve() -> str:
 
 
 def seed_notes() -> list[dict]:
-    """Тридцать дней записей с оценками, медленно растущими от ~2 к ~3,5."""
+    """Thirty days of notes with ratings slowly rising from ~2 to ~3.5 (texts are UI-language samples)."""
     texts = ['Проснулся тяжело, к обеду стало легче.', 'Вечером накрыло, ничего не хотелось.',
              'Сегодня ровно, голова яснее.', 'Тревога с утра, потом отпустило. Аппетит так себе.',
              'Хороший день: погулял, приготовил ужин.', 'Легче начинать дела, меньше залипаю в телефон.']
@@ -95,128 +99,151 @@ def run(args) -> None:
             page = ctx.new_page()
             errors: list[str] = []
             page.on('pageerror', lambda e: errors.append(f'pageerror: {e}'))
-            # 401 от подменённого ElevenLabs тест вызывает сам — эту строку браузера не считаем ошибкой
+            # the test triggers the 401 itself, so Chrome's resource-error line for it is expected
             page.on('console', lambda m: errors.append(f'console.error: {m.text}') if m.type == 'error' and 'status of 401' not in m.text else None)
-            pending = []  # запросы к ElevenLabs ждут, пока тест не ответит сам
+            pending = []  # batch requests wait until the test answers them
             page.route(STT, lambda r: pending.append(r))
+            page.route(TOKEN, lambda r: r.fulfill(status=200, content_type='application/json', headers=CORS, body='{"token":"sutkn_test"}'))
+            live = {'url': '', 'chunks': 0, 'commits': 0}
+
+            def on_ws(ws):  # fake Scribe v3 Live: a word per two audio chunks, full text on commit
+                live['url'] = ws.url
+
+                def on_msg(m):
+                    j = json.loads(m)
+                    live['chunks'] += 1
+                    if j.get('commit'):
+                        live['commits'] += 1
+                        ws.send(json.dumps({'message_type': 'committed_transcript', 'text': ' '.join(LIVE_WORDS)}, ensure_ascii=False))
+                    elif live['chunks'] % 2 == 0:
+                        ws.send(json.dumps({'message_type': 'partial_transcript', 'text': ' '.join(LIVE_WORDS[:live['chunks'] // 2])}, ensure_ascii=False))
+                ws.on_message(on_msg)
+            page.route_web_socket(LIVE_WS, on_ws)
 
             def answer(status=200, body=None):
+                for _ in range(50):  # the request may still be on its way (live commit is awaited first)
+                    if pending:
+                        break
+                    page.wait_for_timeout(100)
                 r = pending.pop(0)
                 r.fulfill(status=status, content_type='application/json', headers=CORS,
                           body=json.dumps(body if body is not None else {'text': TRANSCRIPT, 'language_code': 'rus'}, ensure_ascii=False))
 
             start = time.strftime('%Y-%m-%d', time.localtime(time.time() - 13 * 86400))
             page.add_init_script("if(!localStorage.getItem('mysli_settings'))localStorage.setItem('mysli_settings',"
-                                 f"JSON.stringify({{key:'test-key',start:'{start}',range:'28'}}))")
+                                 f"JSON.stringify({{key:'test-key',start:'{start}',range:'28',live:true,terms:'Мурка, Пиксель'}}))")
             page.goto(url)
             page.wait_for_timeout(300)
             page.screenshot(path=str(SHOTS / f'{scheme}-0-empty.png'))
-            check(page.locator('.empty').count() == 1, 'пустое состояние показано')
+            check(page.locator('.empty').count() == 1, 'empty state is shown')
 
             page.evaluate(SEED_JS, seed_notes())
             page.reload()
             page.wait_for_timeout(500)
             page.screenshot(path=str(SHOTS / f'{scheme}-1-home.png'))
-            check(page.locator('.note').count() > 20, 'лента с тестовыми записями отрисована')
-            check(page.locator('#chart circle').count() > 10 and page.locator('#chart path.ln').count() >= 1, 'график: точки и линия среднего')
-            check('День 14' in page.inner_text('#sub'), 'шапка показывает «День 14» от даты старта')
+            check(page.locator('.note').count() > 20, 'feed renders the seeded notes')
+            check(page.locator('#chart circle').count() > 10 and page.locator('#chart path.ln').count() >= 1, 'chart has daily dots and the 7-day line')
+            check('День 14' in page.inner_text('#sub'), 'header shows day 14 counted from the start date')
 
             if scheme == 'dark':
                 page.click('#settingsBtn')
                 page.wait_for_timeout(300)
                 page.screenshot(path=str(SHOTS / f'{scheme}-2-settings.png'))
-                check(page.is_visible('#setDlg'), 'настройки открываются')
+                check(page.is_visible('#setDlg'), 'settings sheet opens')
                 page.click('#setClose')
             else:
-                # запись голосом → оценка → расшифровка
+                # voice note: live text while recording → ✓ → rating → Scribe v3 replaces the draft
                 page.click('#fab')
                 page.wait_for_timeout(2500)
-                check(page.get_attribute('#dock', 'data-mode') == 'rec', 'запись: панель в режиме записи')
+                check(page.get_attribute('#dock', 'data-mode') == 'rec', 'dock switches to recording mode')
+                check(page.is_visible('#live') and 'сегодня' in page.inner_text('#live'), 'live text appears while recording')
+                check('model_id=scribe_v3_live' in live['url'] and 'keyterms=' in live['url'], 'live socket uses scribe_v3_live with the word pool')
                 page.screenshot(path=str(SHOTS / f'{scheme}-2-rec.png'))
                 page.click('#fab')
                 page.wait_for_timeout(500)
-                check(page.get_attribute('#dock', 'data-mode') == 'rate', 'после ✓ открылась оценка')
-                check(len(pending) == 1, 'аудио отправлено в ElevenLabs')
-                check('Расшифровываю' in page.inner_text('.note >> nth=0'), 'у записи индикатор «Расшифровываю»')
+                check(page.get_attribute('#dock', 'data-mode') == 'rate', 'rating panel opens after ✓')
+                check(len(pending) == 1, 'audio sent to batch Scribe v3')
+                check(live['commits'] == 1 and 'Уточняю текст' in page.inner_text('.note >> nth=0') and 'тяжело' in page.inner_text('.note >> nth=0'),
+                      'note shows the live draft with a refining indicator')
                 page.screenshot(path=str(SHOTS / f'{scheme}-3-rate.png'))
                 page.click('#rates button[data-r="4"]')
                 page.wait_for_timeout(400)
                 answer()
                 page.wait_for_timeout(400)
                 n = page.evaluate(NEWEST_JS)
-                check(n['rating'] == 4 and n['status'] == 'done' and n['text'] == TRANSCRIPT, 'запись сохранена с оценкой 4 и текстом')
-                check(n['audio'] is False, 'аудио удалено после расшифровки (настройка по умолчанию)')
+                check(n['rating'] == 4 and n['status'] == 'done' and n['text'] == TRANSCRIPT and not n.get('draft'), 'note saved with rating 4 and the final text')
+                check(n['audio'] is False, 'audio dropped after transcription (default setting)')
 
-                # ошибка ключа → понятное сообщение → «Расшифровать» ещё раз
+                # bad key → readable error under the live draft → retry
                 page.click('#fab'); page.wait_for_timeout(1500); page.click('#fab'); page.wait_for_timeout(300)
                 page.click('#rateSkip')
                 answer(401, {'detail': {'message': 'invalid key'}})
                 page.wait_for_timeout(400)
-                check('API-ключ не подошёл' in page.inner_text('.note >> nth=0'), 'ошибка 401 показана понятным текстом')
+                check('API-ключ не подошёл' in page.inner_text('.note >> nth=0'), '401 is shown as a readable message')
                 page.click('.note >> nth=0 >> .status')
                 page.wait_for_timeout(200)
                 page.click('.note >> nth=0 >> button[data-act="retry"]')
                 page.wait_for_timeout(200)
                 answer()
                 page.wait_for_timeout(400)
-                check(TRANSCRIPT in page.inner_text('.note >> nth=0'), 'повторная расшифровка сработала')
+                check(TRANSCRIPT in page.inner_text('.note >> nth=0'), 'retry produces the final text')
 
-                # открытая запись с действиями (после «Расшифровать» она уже может быть раскрыта)
+                # note actions (the note may already be expanded after the retry)
                 if page.locator('.note >> nth=0 >> .acts').count() == 0:
                     page.click('.note >> nth=0 >> .text')
                     page.wait_for_timeout(200)
                 page.screenshot(path=str(SHOTS / f'{scheme}-4-actions.png'))
-                check(page.locator('.note >> nth=0 >> .acts button').count() >= 3, 'по нажатию на запись появились действия')
+                check(page.locator('.note >> nth=0 >> .acts button').count() >= 3, 'tapping a note shows its actions')
 
-                # текстовая заметка
+                # text note
                 page.fill('#compose', 'Короткая заметка текстом')
-                check(page.evaluate("document.querySelector('#main').classList.contains('has-text')"), 'с текстом кнопка становится «отправить»')
+                check(page.evaluate("document.querySelector('#main').classList.contains('has-text')"), 'FAB turns into send when text is typed')
                 page.click('#fab'); page.wait_for_timeout(300); page.click('#rateSkip'); page.wait_for_timeout(300)
-                check(page.evaluate(NEWEST_JS)['text'] == 'Короткая заметка текстом', 'текстовая заметка сохранена')
+                check(page.evaluate(NEWEST_JS)['text'] == 'Короткая заметка текстом', 'text note saved')
 
-                # отмена записи и «Вернуть»
+                # cancel a recording, then undo
                 count = page.locator('.note').count()
                 page.click('#fab'); page.wait_for_timeout(2500); page.click('#recCancel'); page.wait_for_timeout(300)
-                check('Вернуть' in page.inner_text('#snack'), 'после ✕ предложено «Вернуть»')
+                check('Вернуть' in page.inner_text('#snack'), 'undo offered after ✕')
                 page.click('#snackBtn'); page.wait_for_timeout(500); page.click('#rateSkip'); page.wait_for_timeout(200)
                 answer(); page.wait_for_timeout(400)
-                check(page.locator('.note').count() == count + 1, 'отменённая запись вернулась')
+                check(page.locator('.note').count() == count + 1, 'cancelled recording restored')
 
-                # удаление и «Вернуть»
+                # delete, then undo
                 count = page.locator('.note').count()
                 page.click('.note >> nth=0 >> .text'); page.wait_for_timeout(200)
                 page.click('.note >> nth=0 >> button[data-act="del"]'); page.wait_for_timeout(300)
-                check(page.locator('.note').count() == count - 1, 'запись удалена')
+                check(page.locator('.note').count() == count - 1, 'note deleted')
                 page.click('#snackBtn'); page.wait_for_timeout(300)
-                check(page.locator('.note').count() == count, 'удалённая запись вернулась')
+                check(page.locator('.note').count() == count, 'deleted note restored')
 
-                # поиск
+                # search
                 page.click('#searchBtn'); page.fill('#q', 'аппетит'); page.wait_for_timeout(300)
-                check(page.locator('mark').count() > 0 and page.is_hidden('#trend'), 'поиск подсвечивает совпадения и прячет график')
+                check(page.locator('mark').count() > 0 and page.is_hidden('#trend'), 'search highlights matches and hides the chart')
                 page.screenshot(path=str(SHOTS / f'{scheme}-5-search.png'))
                 page.click('#searchBack'); page.wait_for_timeout(200)
 
-                # период графика и выгрузка текстом
+                # chart range and text export
                 page.click('#range button[data-range="all"]'); page.wait_for_timeout(200)
-                check(page.get_attribute('#range button[data-range="all"]', 'aria-pressed') == 'true', 'переключение периода графика')
+                check(page.get_attribute('#range button[data-range="all"]', 'aria-pressed') == 'true', 'chart range switch')
                 text = page.evaluate("""new Promise(r => { navigator.clipboard.writeText = t => { r(t); return Promise.resolve(); };
                     document.querySelector('#cpTxt').click(); })""")
-                check('Средняя оценка по неделям' in text and 'неделя 2' in text, 'выгрузка текстом со сводкой по неделям')
+                check('Средняя оценка по неделям' in text and 'неделя 2' in text, 'text export starts with weekly averages')
 
-            check(not pending, 'не осталось неотвеченных запросов к ElevenLabs')
-            check(not errors, 'нет ошибок в консоли' + ('' if not errors else ': ' + '; '.join(errors[:3])))
+            check(not pending, 'no unanswered ElevenLabs requests left')
+            check(not errors, 'no console errors' + ('' if not errors else ': ' + '; '.join(errors[:3])))
             ctx.close()
         browser.close()
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(description='Смоук-тест «Мыслей» в Chromium')
+    ap = argparse.ArgumentParser(description='Smoke test of Mysli in Chromium')
     ap.add_argument('--width', type=int, default=414)
     ap.add_argument('--height', type=int, default=921)
-    ap.add_argument('--chrome', help='путь к Chrome, если не установлен Chromium от Playwright')
+    ap.add_argument('--chrome', help='path to Chrome if Playwright Chromium is not installed')
     run(ap.parse_args())
-    print(f'\nСкриншоты: {SHOTS}')
+    print(f'\nScreenshots: {SHOTS}')
     if failures:
-        print(f'Провалено проверок: {len(failures)}')
+        print(f'Failed checks: {len(failures)}')
         sys.exit(1)
-    print('Все проверки прошли.')
+    print('All checks passed.')

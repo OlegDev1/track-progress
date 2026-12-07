@@ -1,80 +1,79 @@
-# HANDOFF — передача проекта
+# HANDOFF
 
-Дата: 7 декабря 2026. Состояние: первая публикация в этот репозиторий. Как всё устроено — в [README.md](README.md);
-здесь — что сделано, почему так, что известно о недочётах и с чего начать.
+Date: 7 December 2026. How the project works is in [README.md](README.md); this file is the current state,
+the decisions behind it, known issues and where to start.
 
-## Кто пользователь и зачем приложение
+## User and purpose
 
-Один человек, для себя. Ведёт голосовой дневник состояния и смотрит, как меняется самочувствие неделями
-(например, от даты начала какого-то режима — для этого «Считать дни от даты» и отметка «день 1» на графике).
-Телефон — **Google Pixel 9 Pro XL**, Chrome, установленное PWA. Подробности о самочувствии он проговаривает голосом,
-поэтому в приложении нет никаких специальных полей — только текст и оценка 1–5. Репозиторий публичный:
-не добавляйте в код, тесты и документы личные или медицинские подробности.
+One person, personal use. A voice diary to watch how they feel over weeks (e.g. from the start of some new routine —
+hence "Считать дни от даты" and the "день 1" marker on the chart). Device: **Google Pixel 9 Pro XL, Android 17**,
+Chrome, installed as a PWA. Details are spoken into the notes, so the app has no special fields — just text and a
+1–5 rating. ElevenLabs: free plan for now (may top up).
 
-## Что сделано в этой сессии
+**Language:** the UI is Russian; code, comments, docs and commits are English. The user writes to the agent in Russian.
+**The repository is public:** no personal or medical details in code, tests, commits or docs.
 
-1. Исходная версия (простая PWA с большой красной кнопкой и красочными блоками оценки) переделана.
-2. Нижняя панель, как просил пользователь: во время записи вместо большой кнопки — бегущие линии голоса,
-   таймер и две кнопки: ✕ (отменить, можно вернуть) и ✓ (сохранить). После ✓ — панель «Как вы сейчас?».
-3. Интерфейс переведён на **Material 3 Expressive** — пользователь явно просил «как Material 3, современно,
-   минималистично» под Pixel. Первая попытка в своём минималистичном стиле была отвергнута как «старомодная» —
-   не возвращайтесь к ней. Ориентир — системные приложения Android 16 (Recorder, Настройки).
-4. График: точки по дням + скользящее среднее за 7 дней, сводка «последние 7 дней, в среднем» с изменением
-   к прошлой неделе, периоды 4 недели / 3 месяца / всё время.
-5. Выгрузка текстом начинается со средней оценки по неделям от даты старта (удобно показать врачу).
-6. Мелочи: поиск с подсветкой (ё = е), черновик заметки не теряется, удаление и отмена записи с «Вернуть»,
-   понятные ошибки ElevenLabs, повтор расшифровки, вибрация, пустое состояние, новая иконка.
-7. Репозиторий: `app/` (сайт) + `tools/` (тест, иконки, палитра) + деплой через GitHub Actions.
+## What exists now
 
-## Решения, которые не стоит пересматривать без пользователя
+- Bottom dock as the user asked: while recording — running voice bars, a timer, ✕ (discard, undoable) and ✓ (save);
+  then "Как вы сейчас?" with five face buttons.
+- **Live text + final pass:** Scribe v3 Live shows words above the dock while speaking; after ✓ the note keeps the
+  live text as a draft and Scribe v3 replaces it with the final text. Setting "Текст во время записи" (on by default).
+- **Word pool ("Мой словарь")** in settings: chips with add/remove, sent as `keyterms` to both models
+  (first 50 to Live, up to 1000 to v3). Stored as the existing comma-separated `settings.terms`.
+- Material 3 Expressive UI (Pixel / Android 16+ look), light and dark.
+- Chart: daily dots + 7-day moving average, ranges 4 weeks / 3 months / all; summary vs the previous week.
+- Text export starts with weekly averages from the start date.
+- Search with highlight, draft of a typed note survives reloads, undo for delete and cancel, readable API errors,
+  retry, haptics, empty state, app icon.
+- Repo: `app/` (site) + `tools/` (smoke test, sprite, icons, palette) + GitHub Actions deploy (works, Pages enabled).
 
-- **Живой текст во время записи (Scribe v3 Live) был сделан и убран по просьбе пользователя.** Не добавлять.
-- **Шрифт — системный Roboto.** Google Sans Flex открыт, но без кириллицы. Своих шрифтов не грузим (офлайн, вес).
-- **Динамических цветов от обоев нет** — веб-страница не может их прочитать. Палитра фиксированная, из `#4F63AE`.
-- **Шкала настроения не гармонизирована с палитрой**: при гармонизации 1 и 2 становились одного цвета.
-- **Один файл без сборки** — пользователь выкладывает проект как есть; так проще и агенту, и человеку.
-- **Аудио по умолчанию удаляется** после расшифровки (настройка «Хранить аудио» — выключена).
+## Decisions (do not revisit without the user)
 
-## Как проверено и что НЕ проверено
+- **Material 3 Expressive.** An earlier custom minimal design was rejected as "old-fashioned". Reference: Pixel system apps.
+- **Live + final v3 pass** is what the user wants (accuracy of v3, feedback of Live, own word pool). Live was once removed
+  and then explicitly requested back — keep it.
+- **Single file** `app/index.html` for now; splitting later is allowed if it helps.
+- **System Roboto**; Google Sans Flex has no Cyrillic. No web fonts/CDNs (offline, size).
+- **No wallpaper-based dynamic color** — a web page cannot read it. Fixed palette from `#4F63AE`.
+- **Mood scale is not harmonized** with the palette (harmonizing made 1 and 2 the same color).
+- **Audio is deleted** after the final transcript by default ("Хранить аудио" off).
 
-- `tools/e2e_test.py` — 31 проверка, проходит на 414×921 и 448×997 в Chrome (headless), светлая и тёмная тема.
-  Микрофон фейковый (гудок), ElevenLabs подменён тестом.
-- **Не проверено на реальном телефоне** и **не проверено с настоящим ElevenLabs**: код запроса к API остался таким же,
-  как в исходной версии пользователя, но живых вызовов в этой сессии не было.
-- Размер экрана Pixel 9 Pro XL в CSS-пикселях источники называют по-разному (414×921 при плотности 3,25 или
-  448×997 при 3,0; зависит и от настройки «Размер экрана»), поэтому тест гоняется на обоих.
+## Verified / not verified
 
-## Известные недочёты и идеи (пользователь собирается править их в следующей сессии)
+- `tools/e2e_test.py` passes at 414×921 and 448×997 (headless Chrome, light + dark) with a fake mic and mocked
+  ElevenLabs (HTTP + WebSocket).
+- **Not verified on the real phone and not against the real ElevenLabs API.** The batch request is unchanged from the
+  user's original working version; the Live protocol follows the ElevenLabs docs but has never hit the real service.
+- Pixel 9 Pro XL CSS viewport is reported as 414×921 (DPR 3.25) or 448×997 (DPR 3.0); it also depends on the
+  "Display size" setting, so both are tested.
 
-Сначала спросите пользователя, что он заметил на телефоне, — его список важнее этого.
+## Known issues / ideas (the user plans to fix things next session — ask what they noticed first)
 
-1. **`timestamps_granularity=none`.** В документации ElevenLabs для обычного (не многоканального) режима указаны
-   только `word` и `character`. Если API ответит 422 — убрать этот параметр из `transcribe()`.
-2. **Длинная запись при уходе из приложения.** Wake lock держит экран включённым, но если Chrome выгрузит вкладку
-   (переключение на другое приложение, блокировка), запись в памяти потеряется. Идея: сохранять куски `MediaRecorder`
-   в IndexedDB во время записи и восстанавливать при старте.
-3. **Кнопка «Назад» Android** не закрывает панель оценки, поиск и лист настроек (нет работы с `history`).
-4. **Панель оценки** перекрывает низ ленты без затемнения; после новой записи страница прокручивается наверх.
-5. **График «Всё время»** при большом периоде даёт узкие зоны нажатия; подсказки по дню на тач-экране нет (только `<title>`).
-6. **Поле даты** в настройках показывает дату в формате системы — на русском телефоне это нормально.
-7. Лента рисует все записи сразу — нормально для сотен, при тысячах стоит подумать о постраничной отрисовке.
-8. Напоминаний записать мысль нет (у PWA без сервера надёжных уведомлений по расписанию нет).
-9. Если у пользователя раньше была установлена версия с другого адреса на `olegdev1.github.io`, записи общие
-   (один источник — одна IndexedDB), но значок приложения нужно установить заново с нового адреса.
+1. **Live on the real API is unproven**: CORS on the token endpoint, `keyterms` as repeated query params,
+   `commit_strategy=vad` + a final `commit:true`. If Live fails, the UI says so and v3 still runs — check DevTools.
+2. **`timestamps_granularity=none`**: the docs list only `word`/`character` for single-channel. If v3 returns 422, drop it.
+3. **Long recording when leaving the app**: wake lock keeps the screen on, but if Chrome discards the tab the recording
+   in memory is lost. Idea: persist `MediaRecorder` chunks to IndexedDB while recording and recover on start.
+4. Android **back gesture** does not close the rating panel, search or settings (no `history` integration).
+5. The rating panel covers the bottom of the feed without a scrim; after a new note the page scrolls to the top.
+6. Chart on "Всё время" gets thin tap targets; no touch tooltip (only `<title>`).
+7. The whole feed renders at once — fine for hundreds of notes, consider paging for thousands.
+8. No reminders (a serverless PWA has no reliable scheduled notifications).
+9. Earlier installs from another path on `olegdev1.github.io` share the same IndexedDB (same origin), but the home-screen
+   icon must be reinstalled from the new URL.
 
-## Деплой: текущее состояние
+## Deploy state
 
-- Workflow `.github/workflows/pages.yml` публикует `app/` при каждом пуше в `main`.
-- GitHub Pages включены (источник — GitHub Actions), первый деплой 7 декабря 2026 прошёл успешно,
-  сайт и `sw.js` отдаются: https://olegdev1.github.io/track-progress/
-- Если деплой когда-нибудь упадёт на шаге Pages — проверить Settings → Pages → Source: GitHub Actions.
-  Из облачной сессии API настроек Pages недоступен (закрыт прокси), Actions API — доступен.
+- `.github/workflows/pages.yml` publishes `app/` on push to `main`; Pages source is GitHub Actions; deploys succeed.
+- From a cloud agent session the Pages settings API is blocked by the proxy, the Actions API works (runs, logs, re-runs).
+- Site: https://olegdev1.github.io/track-progress/
 
-## Чек-лист для следующей правки
+## Checklist for the next change
 
-1. `python3 -m http.server 8000 --directory app` и посмотреть в браузере (DevTools → режим телефона, ширина 414 или 448).
-2. Новые иконки — только через `python3 tools/build_sprite.py --add имя`.
-3. Новые файлы в `app/` — дописать в `FILES` в `sw.js`; на каждый релиз поднимать `CACHE` в `sw.js`.
-4. `python3 tools/e2e_test.py` и `python3 tools/e2e_test.py --width 448 --height 997`, посмотреть `tools/.shots/`.
-5. Не менять формат записей в IndexedDB без миграции (у пользователя реальные данные).
-6. Пуш в `main` = публикация.
+1. `python3 -m http.server 8000 --directory app`, check in DevTools device mode (width 414 or 448).
+2. Icons only via `python3 tools/build_sprite.py --add name`.
+3. New files in `app/` → `FILES` in `sw.js`; bump `CACHE` on each release.
+4. For changes to main flows: `python3 tools/e2e_test.py` (both sizes). Small UI tweaks don't need it — the user tests.
+5. Don't change the IndexedDB note format without a migration.
+6. Push to `main` = publish.
