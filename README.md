@@ -183,7 +183,7 @@ localStorage: `mysli_settings` — `{ key, lang, terms, clean, keepAudio, start,
 
 `.github/workflows/pages.yml` публикует папку `app/` на GitHub Pages при каждом пуше в `main`
 (и вручную: Actions → Deploy to GitHub Pages → Run workflow). Сборки нет.
-Один раз в настройках репозитория: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+В настройках репозитория источник Pages — **GitHub Actions** (уже включено; если деплой падает на шаге Pages — проверить Settings → Pages).
 
 Обновление на телефоне: открыть приложение — новая версия подтянется по сети; иногда нужно закрыть и открыть ещё раз.
 

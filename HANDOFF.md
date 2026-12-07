@@ -64,11 +64,11 @@
 
 ## Деплой: текущее состояние
 
-- Workflow `.github/workflows/pages.yml` в репозитории; публикует `app/` при пуше в `main`.
-- Включить Pages через API из этой сессии не удалось (путь API закрыт прокси). Нужен один ручной шаг
-  в настройках: **Settings → Pages → Source: GitHub Actions**, затем перезапустить workflow
-  (Actions → Deploy to GitHub Pages → Run workflow) или сделать любой пуш в `main`.
-- Адрес сайта: https://olegdev1.github.io/track-progress/
+- Workflow `.github/workflows/pages.yml` публикует `app/` при каждом пуше в `main`.
+- GitHub Pages включены (источник — GitHub Actions), первый деплой 7 декабря 2026 прошёл успешно,
+  сайт и `sw.js` отдаются: https://olegdev1.github.io/track-progress/
+- Если деплой когда-нибудь упадёт на шаге Pages — проверить Settings → Pages → Source: GitHub Actions.
+  Из облачной сессии API настроек Pages недоступен (закрыт прокси), Actions API — доступен.
 
 ## Чек-лист для следующей правки
 
